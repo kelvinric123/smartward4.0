@@ -713,7 +713,8 @@ class DischargeSummaryService
                     'firstDate' => $rows->min('scheduled_date'),
                     'lastDate' => $rows->max('scheduled_date'),
                     'beds' => $rows->pluck('bed')->filter()
-                        ->map(fn(Bed $bed) => $bed->bed_display_name ?: $bed->bed_number)
+                        // The bed number ("D604") is what the ward reads; the display name is often just "Bed 4"
+                        ->map(fn(Bed $bed) => $bed->bed_number ?: $bed->bed_display_name)
                         ->unique()->sort()->values(),
                 ];
             })

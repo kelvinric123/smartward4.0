@@ -232,7 +232,7 @@
 
     <dl class="grid grid-cols-2 gap-x-6 gap-y-3 border-b border-gray-200 px-4 py-3 sm:grid-cols-4">
         <x-summary-field label="Bed(s) rostered"
-            :value="$nursingRoster['beds']->map(fn($bed) => $bed->bed_display_name ?: $bed->bed_number)->implode(', ') ?: null" />
+            :value="$nursingRoster['beds']->map(fn($bed) => $bed->bed_number ?: $bed->bed_display_name)->implode(', ') ?: null" />
         <x-summary-field label="Ward" :value="$ward?->ward_name" />
         <x-summary-field label="Nurse on patient record" :value="$careTeam['nurse']?->name" />
         <x-summary-field label="Nurse at admission" :value="$careTeam['nurseAtAdmission']" />
@@ -252,7 +252,6 @@
                         @foreach ($shiftLabels as $shiftLabel)
                             <th class="px-2 py-1.5 text-center font-semibold">{{ $shiftLabel }}</th>
                         @endforeach
-                        <th class="px-2 py-1.5 text-center font-semibold">Shifts</th>
                         <th class="px-2 py-1.5 font-semibold">Bed</th>
                         <th class="px-4 py-1.5 font-semibold">Rostered</th>
                     </tr>
@@ -275,7 +274,6 @@
                                     {{ $entry['shifts'][$shiftCode] ?: '—' }}
                                 </td>
                             @endforeach
-                            <td class="px-2 py-1.5 text-center font-semibold text-gray-900">{{ $entry['total'] }}</td>
                             <td class="px-2 py-1.5 text-gray-600">{{ $entry['beds']->implode(', ') ?: '—' }}</td>
                             <td class="whitespace-nowrap px-4 py-1.5 text-gray-600">
                                 {{ $entry['firstDate']->format('d M Y') }}
