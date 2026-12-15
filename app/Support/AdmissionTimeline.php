@@ -267,7 +267,7 @@ class AdmissionTimeline
                 'discharge_scheduled' => ['Discharge scheduled', 'default'],
                 'pending_discharge' => ['Pending discharge', 'default'],
                 'discharge' => ['Discharged', 'good'],
-                default => [AdmissionLog::actionLabel($log->action), 'default'],
+                default => [DischargeSummaryLabels::actionLabel($log->action), 'default'],
             };
 
             $at = $log->action === 'discharge' ? ($log->discharged_at ?? $log->created_at) : $log->created_at;

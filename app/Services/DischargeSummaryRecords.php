@@ -420,7 +420,7 @@ class DischargeSummaryRecords
                     'name' => trim($name) !== '' ? trim($name) : $raw,
                     'resolved' => strcasecmp($status, 'Resolved') === 0,
                     // Optional: Mild, Moderate, Severe or Unknown (HL7 AL1-4, or entered on the ward)
-                    'severity' => Patient::allergySeverity($entry),
+                    'severity' => \App\Support\DischargeSummaryLabels::allergySeverity($entry),
                 ];
             })
             ->filter()
@@ -430,15 +430,15 @@ class DischargeSummaryRecords
         $dietCodes = collect($patient->diet_types ?? [])
             ->filter(fn($code) => is_string($code) && $code !== '')
             ->values();
-        $nbm = $dietCodes->contains(fn(string $code) => in_array(strtoupper($code), Patient::NBM_DIET_CODES, true));
+        $nbm = $dietCodes->contains(fn(string $code) => in_array(strtoupper($code), \App\Support\DischargeSummaryLabels::NBM_DIET_CODES, true));
         $diet = $dietCodes
-            ->reject(fn(string $code) => in_array(strtoupper($code), Patient::NBM_DIET_CODES, true))
+            ->reject(fn(string $code) => in_array(strtoupper($code), \App\Support\DischargeSummaryLabels::NBM_DIET_CODES, true))
             ->map(fn(string $code) => DietType::getDisplayName($code))
             ->implode(', ');
 
         $feeding = collect($patient->feeding_routes ?? [])
             ->filter(fn($route) => is_string($route) && $route !== '')
-            ->map(fn(string $route) => Patient::FEEDING_ROUTES[$route] ?? strtoupper($route))
+            ->map(fn(string $route) => \App\Support\DischargeSummaryLabels::FEEDING_ROUTES[$route] ?? strtoupper($route))
             ->implode(', ');
 
         $isolation = $patient->isolation_type && $patient->isolation_type !== 'none'

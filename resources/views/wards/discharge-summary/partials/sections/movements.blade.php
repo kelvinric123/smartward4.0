@@ -32,7 +32,7 @@
                         $isOpening => $log->action === 'check-in' ? 'Checked in to' : 'Admitted to',
                         $log->action === 'transfer' => 'Transferred to',
                         $log->action === 'discharge' => 'Discharged from',
-                        default => \App\Models\AdmissionLog::actionLabel($log->action),
+                        default => \App\Support\DischargeSummaryLabels::actionLabel($log->action),
                     };
                 @endphp
                 <li class="break-inside-avoid">
