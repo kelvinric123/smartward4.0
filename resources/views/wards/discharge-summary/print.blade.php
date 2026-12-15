@@ -8,6 +8,8 @@
     // in full colour; the general logo can be a light mark made for the navbar.
     $logoPath = $hospital?->login_logo_path ?: $hospital?->logo_path;
     $logoUrl = $logoPath ? \Illuminate\Support\Facades\Storage::url($logoPath) : null;
+    // Both can still be a white mark for the navbar: draw that one dark so it shows on paper
+    $logoDark = $logoPath && \App\Support\PrintLogo::isLight(\Illuminate\Support\Facades\Storage::disk('public')->path($logoPath));
     $patientName = $patient?->name ?? $admission->patient_name;
 
     // How much each section would add to the printout, so a ward deciding what
@@ -162,7 +164,7 @@
         <header class="mb-6 flex items-start justify-between gap-6 border-b-2 border-gray-800 pb-4">
             <div class="flex items-center gap-4">
                 @if ($logoUrl)
-                    <img src="{{ $logoUrl }}" alt="" class="h-14 w-auto object-contain">
+                    <img src="{{ $logoUrl }}" alt="" class="h-14 w-auto object-contain" @if ($logoDark) style="filter: brightness(0);" @endif>
                 @endif
                 <div>
                     <p class="text-lg font-bold text-gray-900">{{ $hospital?->name ?? 'Hospital' }}</p>
