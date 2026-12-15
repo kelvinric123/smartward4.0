@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AdmissionLog;
+use App\Models\User;
 use App\Models\Ward;
 use App\Services\DischargeSummaryService;
 use Illuminate\Http\Request;
@@ -19,8 +20,26 @@ use Illuminate\View\View;
  */
 class DischargeSummaryController extends Controller
 {
+    /**
+     * Roles that may open discharge summaries (list, summary and print). Anyone
+     * else gets a 403, and the sidebar leaves the link out for them.
+     */
+    public const ALLOWED_ROLES = [
+        User::ROLE_SUPERADMIN,
+        User::ROLE_HOSPITAL_ADMIN,
+        User::ROLE_IT_ADMIN,
+        User::ROLE_NURSE_HEAD,
+        User::ROLE_NURSE,
+    ];
+
     public function __construct(private DischargeSummaryService $summaries)
     {
+    }
+
+    /** Whether the user may open discharge summaries. */
+    public static function allows(?User $user): bool
+    {
+        return $user !== null && in_array($user->role, self::ALLOWED_ROLES, true);
     }
 
     /**
@@ -28,6 +47,8 @@ class DischargeSummaryController extends Controller
      */
     public function index(Request $request): View
     {
+        $this->assertAllowed($request->user());
+
         // Discharged patients are what this page is mostly opened for, so
         // that is the default; ?status=all lists every admission.
         $status = (string) $request->input('status', 'discharged');
@@ -75,8 +96,9 @@ class DischargeSummaryController extends Controller
     /**
      * The summary on screen.
      */
-    public function show(AdmissionLog $admission): View
+    public function show(Request $request, AdmissionLog $admission): View
     {
+        $this->assertAllowed($request->user());
         $this->assertIsAdmission($admission);
 
         return view('wards.discharge-summary.show', $this->summaries->summary($admission));
@@ -85,11 +107,17 @@ class DischargeSummaryController extends Controller
     /**
      * The same summary as a standalone printable page.
      */
-    public function print(AdmissionLog $admission): View
+    public function print(Request $request, AdmissionLog $admission): View
     {
+        $this->assertAllowed($request->user());
         $this->assertIsAdmission($admission);
 
         return view('wards.discharge-summary.print', $this->summaries->summary($admission));
+    }
+
+    private function assertAllowed(?User $user): void
+    {
+        abort_unless(self::allows($user), 403, 'You do not have access to discharge summaries.');
     }
 
     /**
