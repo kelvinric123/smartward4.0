@@ -39,6 +39,18 @@ final class DischargeSummaryModules
     ];
 
     /**
+     * Sections that read fewer tables than their whole module needs: shown
+     * while one of the SECTIONS modules is switched on and these tables exist.
+     * The nursing roster reads only the ward schedule (nurse per bed per
+     * shift) and the ward's shift times, not the roster planner's tables
+     * (leave, requests, roster entries), so an install without the planner
+     * still shows who nursed the patient.
+     */
+    public const SECTION_TABLES = [
+        'nursing' => ['ward_schedule_assignments', 'nurses', 'shift_settings', 'beds'],
+    ];
+
+    /**
      * Parts of a section that stays: the part is left empty when its table
      * is missing. 'ward-alerts' is the calls & alerts half of Clinical alerts,
      * 'care-providers' the provider list under Doctor & care team.
@@ -64,6 +76,17 @@ final class DischargeSummaryModules
 
         if (isset(self::PARTS[$section])) {
             $shows = Modules::hasTable(self::PARTS[$section]);
+        } elseif (isset(self::SECTION_TABLES[$section])) {
+            $shows = false;
+            foreach (self::SECTIONS[$section] ?? [] as $module) {
+                if (Modules::enabled($module, $this->hospital)) {
+                    $shows = true;
+                    break;
+                }
+            }
+            foreach (self::SECTION_TABLES[$section] as $table) {
+                $shows = $shows && Modules::hasTable($table);
+            }
         } elseif (isset(self::SECTIONS[$section])) {
             $shows = false;
             foreach (self::SECTIONS[$section] as $module) {
