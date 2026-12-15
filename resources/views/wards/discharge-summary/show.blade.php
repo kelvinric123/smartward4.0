@@ -51,6 +51,19 @@
                     Back to list
                 </a>
 
+                {{-- The ward's EWS chart for this stay, which the ward no longer
+                     shows once the patient has left: opens the print page with
+                     the chart ticked, to review on screen or print. --}}
+                @if (\App\Support\EwsChart::days($vitalSigns)->isNotEmpty())
+                    <a href="{{ route('discharge-summaries.print', ['admission' => $admission, 'ews' => 1]) }}" target="_blank"
+                        class="inline-flex items-center rounded-lg border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 shadow-sm transition-colors hover:bg-blue-50">
+                        <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3v18h18M7 15l4-4 3 3 5-6" />
+                        </svg>
+                        EWS chart
+                    </a>
+                @endif
+
                 {{-- Printing a summary for a patient who is still in the ward
                      puts an incomplete record on paper, so the warning comes
                      before the print window opens, not after. --}}

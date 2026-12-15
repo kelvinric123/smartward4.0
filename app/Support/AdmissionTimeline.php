@@ -13,7 +13,6 @@ use App\Models\FluidBalancePlan;
 use App\Models\FluidOverloadAssessment;
 use App\Models\Infusion;
 use App\Models\MedicationAdministration;
-use App\Models\PatientCareProvider;
 use App\Models\PatientMovement;
 use App\Models\PatientReferral;
 use App\Models\SugarReading;
@@ -291,26 +290,15 @@ class AdmissionTimeline
         return $events;
     }
 
+    /**
+     * Doctors' notes and referrals. Who was assigned is not an event of the
+     * stay's care: the care team section lists every doctor and when they
+     * joined, and a timeline row per assignment (mostly HIS feed churn) only
+     * buried the clinical events under them.
+     */
     protected static function careEvents(AdmissionEpisode $episode, array $summary): Collection
     {
         $events = collect();
-
-        foreach ($summary['careTeam']['careProviders'] ?? [] as $provider) {
-            /** @var PatientCareProvider $provider */
-            if (!$provider->assigned_at) {
-                continue;
-            }
-
-            $isAnaesthetist = $provider->anaesthetist_id !== null;
-            $events->push(self::event(
-                $provider->assigned_at,
-                'care',
-                $isAnaesthetist ? 'Anaesthetist assigned' : ($provider->role_label ?? 'Doctor') . ' assigned',
-                trim(($provider->display_name ?? '') . ($provider->consultant?->specialty?->name ? ' (' . $provider->consultant->specialty->name . ')' : '')) ?: null,
-                null,
-                $provider->source === PatientCareProvider::SOURCE_MANUAL ? 'Added on the ward' : 'HIS (ADT)',
-            ));
-        }
 
         foreach ($summary['referrals'] ?? [] as $referral) {
             /** @var PatientReferral $referral */

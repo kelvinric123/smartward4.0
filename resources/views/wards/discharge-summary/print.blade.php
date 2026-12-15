@@ -28,6 +28,12 @@
         'assessments' => $assessmentScores->count() + $glucoseReadings->count(),
         'movements' => $movements->count(),
     ];
+
+    // The ward's EWS chart, which is gone from the ward once the patient
+    // leaves: offered as an extra printout, its readings picked one by one.
+    $ewsChart = \App\Support\EwsChart::payload($vitalSigns);
+    $ewsPreselected = request()->boolean('ews');
+    $ewsPatientLine = $patientName . ' | MRN: ' . ($patient?->mrn ?? $admission->mrn ?? '-') . ' | ' . $episode->reference();
 @endphp
 
 <!DOCTYPE html>
@@ -156,6 +162,10 @@
                     Every section is switched off &mdash; the printout would be the header and footer only.
                 </p>
             </div>
+
+            @if ($ewsChart['readings'] !== [])
+                @include('wards.discharge-summary.partials.ews-chart-controls')
+            @endif
         </div>
     </div>
 
@@ -184,6 +194,10 @@
         </header>
 
         @include('wards.discharge-summary.partials.summary')
+
+        @if ($ewsChart['readings'] !== [])
+            @include('wards.discharge-summary.partials.ews-chart')
+        @endif
 
         {{-- Document footer --}}
         <footer class="mt-6 border-t border-gray-300 pt-3 text-[11px] text-gray-500">
@@ -220,7 +234,10 @@
             // A printout missing sections says so, so nobody reads a partial
             // copy as the whole record.
             document.querySelector('[data-partial-note]').hidden = chosen.length === checkboxes.length;
-            document.querySelector('[data-no-sections]').hidden = chosen.length > 0;
+            document.querySelector('[data-no-sections]').hidden = chosen.length > 0 || ewsReadings() > 0;
+            if (window.ewsChart) {
+                window.ewsChart.setAlone(chosen.length === 0);
+            }
 
             try {
                 // Saved with the sections that existed, so one added later
@@ -258,8 +275,18 @@
             }
         }
 
+        /** Readings ticked for the EWS chart printout (0 when it is not being printed). */
+        function ewsReadings() {
+            return window.ewsChart && window.ewsChart.isOn() ? window.ewsChart.count() : 0;
+        }
+
         function printSummary() {
-            if (!checkboxes.some(function (box) { return box.checked; })) {
+            if (window.ewsChart && window.ewsChart.isOn() && ewsReadings() === 0) {
+                window.alert('Tick at least one reading for the EWS chart, or untick Print EWS chart.');
+                return;
+            }
+
+            if (!checkboxes.some(function (box) { return box.checked; }) && ewsReadings() === 0) {
                 window.alert('Choose at least one section to print.');
                 return;
             }
@@ -278,6 +305,7 @@
         checkboxes.forEach(function (box) {
             box.addEventListener('change', applySectionChoice);
         });
+        document.addEventListener('ews-chart:change', applySectionChoice);
 
         restoreSectionChoice();
         applySectionChoice();
