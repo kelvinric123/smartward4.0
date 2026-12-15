@@ -413,7 +413,7 @@
                         <h3 class="text-xl font-bold text-gray-800">
                             Live Pump Status
                             <span class="text-gray-400 font-normal">·</span>
-                            <span x-text="statusPump.serial_no || statusPump.device_name || statusPump.device_id"></span>
+                            <span x-text="statusPump.display_name || statusPump.device_name || statusPump.serial_no || statusPump.device_id"></span>
                         </h3>
                         <button @click="closePumpStatus()" class="text-gray-400 hover:text-gray-600">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -581,7 +581,7 @@
                         <h3 class="text-xl font-bold text-gray-800">
                             Raw HL7 Messages
                             <span class="text-gray-400 font-normal">·</span>
-                            <span x-text="hl7Pump.serial_no || hl7Pump.device_name || hl7Pump.device_id"></span>
+                            <span x-text="hl7Pump.display_name || hl7Pump.device_name || hl7Pump.serial_no || hl7Pump.device_id"></span>
                         </h3>
                         <button @click="showPumpHl7Modal = false" class="text-gray-400 hover:text-gray-600">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">

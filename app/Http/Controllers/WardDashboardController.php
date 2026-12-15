@@ -30,6 +30,19 @@ use App\Models\WardSpecialDuty;
 
 class WardDashboardController extends Controller
 {
+    /** Statuses that hold a bed, highest claim first (in the bed beats booked into it). */
+    private const BED_HOLDING_STATUSES = [
+        Patient::STATUS_ADMITTED,
+        Patient::STATUS_PENDING_DISCHARGE,
+        Patient::STATUS_PREBOOK,
+    ];
+
+    /** Patients physically in a bed: what the bottom bar counts and lists. */
+    private const IN_BED_STATUSES = [
+        Patient::STATUS_ADMITTED,
+        Patient::STATUS_PENDING_DISCHARGE,
+    ];
+
     public function index(Request $request)
     {
         // Get all wards
@@ -114,18 +127,22 @@ class WardDashboardController extends Controller
         // Generate bed data
         $beds = $this->generateBedData($selectedWard, $wardPatients, $consultants, $nurses, $movementsByPatient, $ewsSystem, $infusionIndicators);
 
-        // Calculate statistics based on admitted patients only
-        $admittedPatients = Patient::where('ward_id', $selectedWardId)
-            ->where('is_active', true)
-            ->where('status', 'admitted')
-            ->get();
+        // The bottom bar counts what the board shows: the patients in its
+        // occupied beds, and the staff lists its tiles open. Each tile's
+        // number is the length of the list it opens, so the two can't drift.
+        $boardPatientIds = $this->boardPatientIds($beds);
+        $staffLists = [
+            'consultants' => $this->getConsultantPatients($selectedWardId, $boardPatientIds),
+            'nurses' => $this->getNursePatients($selectedWardId),
+            'anaesthetists' => $this->getAnaesthetistPatients($selectedWardId, $boardPatientIds),
+        ];
 
-        $statistics = $this->calculateWardStatistics($selectedWardId, $beds, $admittedPatients);
+        $statistics = $this->calculateWardStatistics($selectedWardId, $beds, $staffLists, $infusionService);
 
         // Preparations for view
-        $consultantPatients = $this->getConsultantPatients($selectedWardId);
-        $nursePatients = $this->getNursePatients($selectedWardId);
-        $anaesthetistPatients = $this->getAnaesthetistPatients($selectedWardId);
+        $consultantPatients = $staffLists['consultants'];
+        $nursePatients = $staffLists['nurses'];
+        $anaesthetistPatients = $staffLists['anaesthetists'];
 
         $bedBoxVitalsMode = $userSettings ? ($userSettings->bed_box_vitals_mode ?? 'demo') : 'demo';
 
@@ -301,12 +318,7 @@ class WardDashboardController extends Controller
             ->get()
             ->groupBy('patient_id');
 
-        $admittedPatients = Patient::where('ward_id', $selectedWard->id)
-            ->where('is_active', true)
-            ->where('status', 'admitted')
-            ->get();
-
-        $wardStatistics = $this->calculateWardStatistics($selectedWard->id, $allBeds, $admittedPatients);
+        $wardStatistics = $this->calculateWardStatistics($selectedWard->id, $allBeds);
         $activeInfusionItems = $infusionsByPatient->flatten(1);
 
         $summary = [
@@ -407,9 +419,19 @@ class WardDashboardController extends Controller
         }
 
         // Create a mapping of bed numbers to patients
+        // Only patients who hold a bed (in it, or booked into it) take one, and
+        // when two records claim the same bed the one actually in it wins, the
+        // same order syncBedsWithPatients() uses, instead of whichever record
+        // happened to come last.
         $bedPatientMap = [];
+        $holdPriority = array_flip(self::BED_HOLDING_STATUSES);
         foreach ($wardPatients as $patient) {
-            if ($patient->bed_number) {
+            if (!$patient->bed_number || !isset($holdPriority[$patient->status])) {
+                continue;
+            }
+
+            $current = $bedPatientMap[$patient->bed_number] ?? null;
+            if (!$current || $holdPriority[$patient->status] < $holdPriority[$current->status]) {
                 $bedPatientMap[$patient->bed_number] = $patient;
             }
         }
@@ -2591,21 +2613,14 @@ class WardDashboardController extends Controller
      * - Referring (PV1-8): Physician who referred the patient
      * - Consulting (PV1-9): Additional specialists consulted
      */
-    private function getConsultantPatients($wardId)
+    private function getConsultantPatients($wardId, $patientIds = null)
     {
         $consultants = [];
 
-        // Consider both currently admitted and prebooked patients in this ward
-        $patients = Patient::where('ward_id', $wardId)
-            ->where('is_active', true)
-            ->whereIn('status', ['admitted', 'prebook', 'pending_discharge'])
+        // The patients in the ward's beds (the board's occupied beds when given)
+        $patients = $this->inBedPatientsQuery($wardId, $patientIds)
             ->with(['consultant', 'activeCareProviders.consultant'])
             ->get();
-
-        Log::info('getConsultantPatients Debug', [
-            'ward_id' => $wardId,
-            'patient_count' => $patients->count(),
-        ]);
 
         // Helper function to add patient to consultant with role
         $addPatientToConsultant = function ($consultantId, $consultantName, $patient, $role) use (&$consultants) {
@@ -2844,14 +2859,12 @@ class WardDashboardController extends Controller
      * Includes anaesthetists from care providers (any role with anaesthetist link)
      * and old anaesthetist field for backward compatibility
      */
-    private function getAnaesthetistPatients($wardId)
+    private function getAnaesthetistPatients($wardId, $patientIds = null)
     {
         $anaesthetists = [];
 
-        // Include both admitted and prebooked patients that have an anaesthetist assigned
-        $patients = Patient::where('ward_id', $wardId)
-            ->where('is_active', true)
-            ->whereIn('status', ['admitted', 'prebook', 'pending_discharge'])
+        // The patients in the ward's beds (the board's occupied beds when given)
+        $patients = $this->inBedPatientsQuery($wardId, $patientIds)
             ->with(['anaesthetist', 'activeCareProviders.anaesthetist'])
             ->get();
 
@@ -3401,113 +3414,103 @@ class WardDashboardController extends Controller
 
         return $names;
     }
-    private function calculateWardStatistics($wardId, $beds, $admittedPatients)
+    /**
+     * Ids of the patients in the board's occupied beds, one per bed.
+     */
+    private function boardPatientIds($beds): \Illuminate\Support\Collection
+    {
+        return collect($beds)
+            ->filter(fn ($bed) => ($bed['status'] ?? null) === 'occupied' && !empty($bed['patient_id']))
+            ->pluck('patient_id')
+            ->unique()
+            ->values();
+    }
+
+    /**
+     * Active patients in the ward's beds; with $patientIds, only those
+     * (the board's occupied beds), so a record pointing at a bed the board
+     * does not show is never counted.
+     */
+    private function inBedPatientsQuery($wardId, $patientIds = null)
+    {
+        $query = Patient::where('ward_id', $wardId)
+            ->where('is_active', true)
+            ->whereIn('status', self::IN_BED_STATUSES);
+
+        if ($patientIds !== null) {
+            $query->whereIn('id', collect($patientIds)->all());
+        }
+
+        return $query;
+    }
+
+    /**
+     * The dashboard's bottom bar. Every number comes from what the page
+     * itself shows, so a tile can't disagree with the board or with the
+     * list it opens:
+     *  - PATIENTS: the patients in the board's occupied beds (admitted and
+     *    pending discharge alike: both are still in the bed);
+     *  - AVAILABLE / OCCUPANCY: the board's bed boxes;
+     *  - CONSULTANTS / ANAESTHETISTS / NURSES: the length of each tile's list;
+     *  - INFUSIONS: the live pump source the bed boxes read.
+     *
+     * @param array{consultants?:array,nurses?:array,anaesthetists?:array}|null $staffLists
+     */
+    private function calculateWardStatistics($wardId, $beds, ?array $staffLists = null, ?InfusionNotificationService $infusionService = null)
     {
         if ($beds instanceof \Illuminate\Support\Collection) {
             $beds = $beds->values()->all();
         }
 
-        // Count unique staff assigned to admitted patients
-        $uniqueConsultantIds = collect();
-        $uniqueNurseIds = collect();
-        $uniqueAnaesthetistIds = collect();
+        $boardPatientIds = $this->boardPatientIds($beds);
+        $patientCount = $boardPatientIds->count();
 
-        foreach ($admittedPatients as $patient) {
-            // Count consultants from care providers (consulting role)
-            // Exclude those that are actually anaesthetists (have anaesthetist_id)
-            $consultingDoctors = $patient->activeCareProviders()
-                ->where('role', PatientCareProvider::ROLE_CONSULTING)
-                ->whereNull('anaesthetist_id')
-                ->get();
+        $staffLists ??= [];
+        $staffLists['consultants'] ??= $this->getConsultantPatients($wardId, $boardPatientIds);
+        $staffLists['nurses'] ??= $this->getNursePatients($wardId);
+        $staffLists['anaesthetists'] ??= $this->getAnaesthetistPatients($wardId, $boardPatientIds);
 
-            foreach ($consultingDoctors as $provider) {
-                if ($provider->consultant_id) {
-                    $uniqueConsultantIds->push($provider->consultant_id);
-                }
-            }
+        $consultantCount = count($staffLists['consultants']);
+        $anaesthetistCount = count($staffLists['anaesthetists']);
+        $nurseCount = count($staffLists['nurses']);
 
-            // Also count from old consultant_id field for backward compatibility
-            if ($patient->consultant_id) {
-                $uniqueConsultantIds->push($patient->consultant_id);
-            }
-
-            // Get consultants from bed_consultant pivot table
-            $bed = Bed::where('ward_id', $wardId)
-                ->where('patient_id', $patient->id)
-                ->first();
-
-            if ($bed) {
-                $bedConsultants = $bed->consultants()->pluck('consultants.id');
-                $uniqueConsultantIds = $uniqueConsultantIds->merge($bedConsultants);
-            }
-
-            // Count nurses
-            if ($patient->nurse_id) {
-                $uniqueNurseIds->push($patient->nurse_id);
-            }
-
-            // Count anaesthetists from care providers (consulting role with anaesthetist link)
-            $anaesthetistProviders = $patient->activeCareProviders()
-                ->whereNotNull('anaesthetist_id')
-                ->get();
-
-            foreach ($anaesthetistProviders as $provider) {
-                $uniqueAnaesthetistIds->push($provider->anaesthetist_id);
-            }
-
-            // Also count from old anaesthetist_id field for backward compatibility
-            if ($patient->anaesthetist_id) {
-                $uniqueAnaesthetistIds->push($patient->anaesthetist_id);
-            }
-        }
-
-        $consultantCount = $uniqueConsultantIds->unique()->count();
-        $anaesthetistCount = $uniqueAnaesthetistIds->unique()->count();
-        $patientCount = $admittedPatients->count();
-
-        // Calculate nurse count based on schedule for current shift
-        $nurseCount = 0;
-        if ($wardId) {
-            $currentShift = ShiftSetting::getCurrentShift($wardId);
-            if ($currentShift) {
-                $nurseCount = WardScheduleAssignment::where('ward_id', $wardId)
-                    ->where('scheduled_date', now()->toDateString())
-                    ->where('shift', $currentShift->shift_code)
-                    ->distinct('nurse_id')
-                    ->count('nurse_id');
-            }
-        }
-
-        // Calculate nurse:patient ratio
+        // Nurse:patient ratio, reduced (2 nurses for 8 patients reads 1:4)
         $ratio = '0:0';
         if ($patientCount > 0) {
             if ($nurseCount > 0) {
                 $gcd = $this->gcd($nurseCount, $patientCount);
-                $ratioNurse = $nurseCount / $gcd;
-                $ratioPatient = $patientCount / $gcd;
-                $ratio = "$ratioNurse:$ratioPatient";
+                $ratio = ($nurseCount / $gcd) . ':' . ($patientCount / $gcd);
             } else {
                 $ratio = "0:$patientCount";
             }
         }
 
-        // Get infusion statistics
-        $activeInfusions = Infusion::inWard($wardId)->active()->count();
-        $infusionWarnings = Infusion::inWard($wardId)->running()->withWarnings()->count();
-        $infusionAlarms = Infusion::inWard($wardId)->alarming()->count();
+        // Infusions from the same live source as the bed boxes; a failure
+        // there must not take the dashboard down, so it reads 0 instead.
+        $infusionStats = ['active' => 0, 'warnings' => 0, 'alarms' => 0];
+        if ($wardId) {
+            try {
+                $infusionStats = ($infusionService ?? app(InfusionNotificationService::class))
+                    ->wardInfusionStats((int) $wardId);
+            } catch (\Throwable $e) {
+                Log::warning('Ward dashboard infusion stats unavailable: ' . $e->getMessage());
+            }
+        }
+
+        $occupiedBeds = count(array_filter($beds, fn ($bed) => ($bed['status'] ?? null) === 'occupied'));
 
         return [
-            'available' => count(array_filter($beds, fn($bed) => $bed['status'] === 'available')),
-            'cleaning' => count(array_filter($beds, fn($bed) => $bed['status'] === 'cleaning')),
+            'available' => count(array_filter($beds, fn ($bed) => ($bed['status'] ?? null) === 'available')),
+            'cleaning' => count(array_filter($beds, fn ($bed) => ($bed['status'] ?? null) === 'cleaning')),
             'patients' => $patientCount,
             'consultants' => $consultantCount,
             'anaesthetists' => $anaesthetistCount,
             'nurses' => $nurseCount,
             'ratio' => $ratio,
-            'occupancy' => round((count(array_filter($beds, fn($bed) => $bed['status'] === 'occupied')) / max(count($beds), 1)) * 100),
-            'infusions' => $activeInfusions,
-            'infusion_warnings' => $infusionWarnings,
-            'infusion_alarms' => $infusionAlarms,
+            'occupancy' => (int) round(($occupiedBeds / max(count($beds), 1)) * 100),
+            'infusions' => $infusionStats['active'],
+            'infusion_warnings' => $infusionStats['warnings'],
+            'infusion_alarms' => $infusionStats['alarms'],
         ];
     }
 

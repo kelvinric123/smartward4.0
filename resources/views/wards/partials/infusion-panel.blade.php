@@ -117,7 +117,7 @@
                     $stale = $seenAt && $seenAt->lt(now()->subMinutes(2));
 
                     $rateUnit = $state['flow_rate_unit'] ?? 'mL/h';
-                    $pumpName = $state['pump_label'] ?? $pump?->serial_no ?? $pump?->device_id;
+                    $pumpName = $pump?->display_name ?? $state['pump_label'] ?? null;
                     $pumpModel = $state['pump_model'] ?? $pump?->pump_model;
                 @endphp
 
@@ -326,7 +326,7 @@
                         <div class="flex items-start justify-between gap-2">
                             <div class="min-w-0">
                                 <div class="truncate text-sm font-semibold text-gray-800">
-                                    {{ $enginePump['pump_label'] ?: $enginePump['device_id'] }}
+                                    {{ $enginePump['local_pump']?->display_name ?? ($enginePump['pump_label'] ?: $enginePump['device_id']) }}
                                 </div>
                                 <div class="truncate font-mono text-[10px] text-gray-400"
                                     title="{{ $enginePump['device_id'] }}">{{ $enginePump['device_id'] }}</div>

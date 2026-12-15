@@ -421,7 +421,7 @@
                                 @endif
                             </td>
                             <td class="px-2 py-1.5 text-gray-600">
-                                {{ $infusion->infusionPump?->device_name ?? $infusion->infusionPump?->serial_no ?? '—' }}
+                                {{ $infusion->infusionPump?->display_name ?? '—' }}
                             </td>
                             <td class="whitespace-nowrap px-2 py-1.5 text-gray-600">
                                 {{ ($infusion->started_at ?? $infusion->last_updated_at)?->format('d M Y, H:i') ?? '—' }}

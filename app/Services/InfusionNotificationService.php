@@ -200,6 +200,55 @@ class InfusionNotificationService
     }
 
     /**
+     * Ward totals for the dashboard's bottom bar, read from the same live
+     * source as the bed boxes (the engine in engine mode, else the database),
+     * so the INFUSIONS tile always agrees with the pump icons on the beds.
+     *
+     * @return array{active:int,warnings:int,alarms:int}
+     */
+    public function wardInfusionStats(int $wardId): array
+    {
+        return Cache::remember(
+            "infusion-ward-stats:{$wardId}",
+            self::INDICATOR_CACHE_SECONDS,
+            fn () => $this->buildWardInfusionStats($wardId)
+        );
+    }
+
+    protected function buildWardInfusionStats(int $wardId): array
+    {
+        $stats = ['active' => 0, 'warnings' => 0, 'alarms' => 0];
+
+        foreach ($this->wardInfusions($wardId) as $item) {
+            /** @var Infusion $infusion */
+            $infusion = $item['infusion'];
+            $patient = $infusion->patient;
+
+            if (!$patient || (int) $patient->ward_id !== $wardId || $this->isStale($infusion)) {
+                continue;
+            }
+
+            if (!in_array($infusion->status, [
+                Infusion::STATUS_RUNNING,
+                Infusion::STATUS_PAUSED,
+                Infusion::STATUS_ALARMING,
+            ], true)) {
+                continue;
+            }
+
+            $stats['active']++;
+
+            if ($infusion->status === Infusion::STATUS_ALARMING) {
+                $stats['alarms']++;
+            } elseif ($infusion->status === Infusion::STATUS_RUNNING && $infusion->is_warning) {
+                $stats['warnings']++;
+            }
+        }
+
+        return $stats;
+    }
+
+    /**
      * @return array<int,array{count:int,state:string,summary:string}>
      */
     protected function buildBedIndicators(int $wardId): array
@@ -552,7 +601,7 @@ class InfusionNotificationService
 
         $critical = $pump->isBatteryCritical();
         $percent = $pump->battery_percent;
-        $label = $pump->device_name ?: $pump->serial_no ?: $pump->device_id;
+        $label = $pump->display_name;
 
         return [
             'category' => WardNotification::CATEGORY_INFUSION_BATTERY,
@@ -607,7 +656,7 @@ class InfusionNotificationService
             'total_volume' => $infusion->total_volume !== null
                 ? (float) $infusion->total_volume : null,
             'progress_percent' => $infusion->progress_percent,
-            'pump_label' => $pump?->device_name ?: $pump?->serial_no ?: $pump?->device_id,
+            'pump_label' => $pump?->display_name,
             'infusion_status' => $infusion->status,
         ], $extra);
     }

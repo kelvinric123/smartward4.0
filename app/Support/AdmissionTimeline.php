@@ -471,7 +471,7 @@ class AdmissionTimeline
 
         foreach ($infusions as $infusion) {
             /** @var Infusion $infusion */
-            $pump = $infusion->infusionPump?->device_name ?? $infusion->infusionPump?->serial_no;
+            $pump = $infusion->infusionPump?->display_name;
             $what = trim(($infusion->medication_name ?? 'Infusion') . ($infusion->formatted_concentration ? ' ' . $infusion->formatted_concentration : ''));
             $started = $infusion->started_at ?? $infusion->last_updated_at ?? $infusion->created_at;
 

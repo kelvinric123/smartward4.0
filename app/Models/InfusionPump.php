@@ -33,6 +33,9 @@ class InfusionPump extends Model
         'last_seen_at',
     ];
 
+    /** Always sent with the pump, so JS screens can show the same label. */
+    protected $appends = ['display_name'];
+
     protected $casts = [
         'is_active' => 'boolean',
         'last_seen_at' => 'datetime',
@@ -56,6 +59,21 @@ class InfusionPump extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class);
+    }
+
+    /**
+     * What every screen shows for this pump: the pump name first, then the
+     * serial number, then the device id. A name that is only the auto-filled
+     * device id / uuid (findOrCreateByDeviceId) does not count as a name.
+     */
+    public function getDisplayNameAttribute(): string
+    {
+        $name = trim((string) $this->device_name);
+        if ($name !== '' && $name !== $this->device_id && $name !== $this->device_uuid) {
+            return $name;
+        }
+
+        return trim((string) $this->serial_no) ?: (string) $this->device_id;
     }
 
     /**

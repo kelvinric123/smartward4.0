@@ -170,8 +170,8 @@
                                                     style="background-color:{{ $fresh['dot'] }}"
                                                     title="{{ $fresh['label'] }}"></span>
                                                 <span class="font-bold text-gray-800 truncate"
-                                                    title="{{ $pump->device_name ?? $pump->device_id }}">
-                                                    {{ $pump->device_name ?: ($pump->serial_no ?: $pump->device_id) }}
+                                                    title="{{ $pump->display_name }}">
+                                                    {{ $pump->display_name }}
                                                 </span>
                                             </div>
                                             <div class="mt-0.5 text-xs text-gray-500 truncate">
@@ -272,7 +272,7 @@
                                             title="{{ $fresh['label'] }}"></span>
                                         <div class="min-w-0">
                                             <div class="text-sm font-bold text-gray-800 truncate">
-                                                {{ $pump->device_name ?: ($pump->serial_no ?: $pump->device_id) }}
+                                                {{ $pump->display_name }}
                                             </div>
                                             @if($pump->patient)
                                                 <div class="text-xs text-emerald-700 truncate">

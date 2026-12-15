@@ -192,7 +192,7 @@ class FluidBalanceLinks
             return null;
         }
 
-        $pump = $infusion->infusionPump?->device_name ?: $infusion->infusionPump?->device_id;
+        $pump = $infusion->infusionPump?->display_name;
         $description = 'Pump: ' . ($infusion->medication_name ?: 'infusion')
             . ($pump ? ' (' . $pump . ')' : '')
             . ($ended ? ', infusion ended' : '');

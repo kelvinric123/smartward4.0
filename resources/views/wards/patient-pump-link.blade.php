@@ -61,7 +61,7 @@
                                             </svg>
                                         </div>
                                         <div>
-                                            <p class="font-bold text-gray-800">{{ $pump->device_name ?? 'Unnamed Pump' }}</p>
+                                            <p class="font-bold text-gray-800">{{ $pump->display_name }}</p>
                                             <p class="text-xs text-gray-600">
                                                 ID: {{ $pump->device_id }}
                                                 @if($pump->device_type) • {{ ucfirst(str_replace('_', ' ', $pump->device_type)) }} @endif
@@ -160,7 +160,7 @@
                                             </svg>
                                         </div>
                                         <div>
-                                            <p class="font-bold text-gray-800">{{ $pump->device_name ?? 'Unnamed Pump' }}</p>
+                                            <p class="font-bold text-gray-800">{{ $pump->display_name }}</p>
                                             <p class="text-xs text-gray-600">
                                                 ID: {{ $pump->device_id }}
                                                 @if($pump->device_type) | {{ ucfirst(str_replace('_', ' ', $pump->device_type)) }} @endif

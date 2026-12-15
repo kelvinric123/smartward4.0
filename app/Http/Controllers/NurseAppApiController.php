@@ -294,8 +294,7 @@ class NurseAppApiController extends Controller
                 return [
                     'id' => $inf->id,
                     'medication_name' => $inf->medication_name ?: 'Unknown medication',
-                    'device_id' => $inf->infusionPump?->device_name
-                        ?: $inf->infusionPump?->device_id,
+                    'device_id' => $inf->infusionPump?->display_name,
                     'flow_rate' => $inf->flow_rate !== null ? (float) $inf->flow_rate : null,
                     'status' => $inf->status,
                     'is_warning' => (bool) $inf->is_warning,
