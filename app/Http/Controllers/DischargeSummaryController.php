@@ -28,18 +28,47 @@ class DischargeSummaryController extends Controller
      */
     public function index(Request $request): View
     {
+        // Discharged patients are what this page is mostly opened for, so
+        // that is the default; ?status=all lists every admission.
+        $status = (string) $request->input('status', 'discharged');
+        $sort = (string) $request->input('sort', 'recent_discharge');
+
         $filters = [
-            'ward_id' => $request->input('ward_id'),
-            'status' => $request->input('status'),
-            'search' => $request->input('search', ''),
-            'from_date' => $request->input('from_date'),
-            'to_date' => $request->input('to_date'),
+            'search' => trim((string) $request->input('search', '')),
+            'ward_id' => (string) $request->input('ward_id', ''),
+            'bed_number' => (string) $request->input('bed_number', ''),
+            'consultant' => (string) $request->input('consultant', ''),
+            'status' => in_array($status, ['discharged', 'admitted', 'all'], true) ? $status : 'discharged',
+            'from_date' => (string) $request->input('from_date', ''),
+            'to_date' => (string) $request->input('to_date', ''),
+            'sort' => array_key_exists($sort, DischargeSummaryService::SORTS) ? $sort : 'recent_discharge',
         ];
+
+        $options = $this->summaries->filterOptions($filters);
+
+        // A bed or consultant picked before the ward changed may not exist
+        // under the new filters; drop it rather than show an empty list for a
+        // choice the dropdown no longer offers.
+        if ($filters['bed_number'] !== '' && !$options['beds']->contains('value', $filters['bed_number'])) {
+            $filters['bed_number'] = '';
+            $options = $this->summaries->filterOptions($filters);
+        }
+        if ($filters['consultant'] !== '' && !$options['consultants']->contains('value', $filters['consultant'])) {
+            $filters['consultant'] = '';
+            $options = $this->summaries->filterOptions($filters);
+        }
+
+        $defaults = ['status' => 'discharged', 'sort' => 'recent_discharge'];
+        $isFiltered = collect($filters)->contains(
+            fn($value, $key) => $value !== ($defaults[$key] ?? '')
+        );
 
         return view('wards.discharge-summary.index', [
             'admissions' => $this->summaries->admissions($filters),
-            'wards' => Ward::where('is_active', true)->orderBy('ward_name')->get(),
+            'options' => $options,
+            'sorts' => DischargeSummaryService::SORTS,
             'filters' => $filters,
+            'isFiltered' => $isFiltered,
         ]);
     }
 

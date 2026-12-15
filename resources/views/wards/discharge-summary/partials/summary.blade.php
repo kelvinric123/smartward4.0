@@ -48,7 +48,7 @@
                 </p>
                 <p class="mt-1 text-sm text-amber-800">
                     This summary covers an admission that is still open, so it may not be correct or complete.
-                    Readings, ECGs and infusions recorded between now and the actual discharge will not appear here.
+                    Anything recorded between now and the actual discharge will not appear here.
                     Print it only as an interim record.
                 </p>
             </div>
@@ -135,6 +135,9 @@
     </section>
 </div>
 
+@include('wards.discharge-summary.partials.sections.highlights')
+@include('wards.discharge-summary.partials.sections.alerts')
+
 {{-- Doctors --}}
 <section data-section="care-team" class="mb-5 {{ $sectionBox }}">
     <h3 class="{{ $sectionHeading }}">Doctor &amp; care team</h3>
@@ -220,6 +223,7 @@
 {{-- Nursing: the ward roster, not the single nurse_id on the patient record.
      Over a stay of any length the roster is the team that actually gave the
      care; the patient record only ever names the current nurse. --}}
+@if (isset($sections['nursing']))
 <section data-section="nursing" class="mb-5 {{ $sectionBox }}">
     <h3 class="{{ $sectionHeading }}">
         <span>Nursing team (ward roster)</span>
@@ -289,8 +293,12 @@
         </div>
     @endif
 </section>
+@endif
+
+@include('wards.discharge-summary.partials.sections.timeline')
 
 {{-- Vital signs --}}
+@if (isset($sections['vitals']))
 <section data-section="vitals" class="mb-5 rounded-lg border border-gray-300 bg-white">
     <h3 class="{{ $sectionHeading }}">
         <span>Vital signs</span>
@@ -331,6 +339,8 @@
                         <th class="px-2 py-1.5 font-semibold">Temp</th>
                         <th class="px-2 py-1.5 font-semibold">SpO2</th>
                         <th class="px-2 py-1.5 font-semibold">RR</th>
+                        <th class="px-2 py-1.5 font-semibold">O&#8322;</th>
+                        <th class="px-2 py-1.5 font-semibold" title="Scored with the ward dashboard's {{ $ews['label'] }} settings">{{ $ews['label'] }}</th>
                         <th class="px-2 py-1.5 font-semibold">Type</th>
                         <th class="px-4 py-1.5 font-semibold">By</th>
                     </tr>
@@ -347,6 +357,11 @@
                             </td>
                             <td class="px-2 py-1.5">{{ $vital->spo2_display ?? '—' }}</td>
                             <td class="px-2 py-1.5">{{ $vital->respiratory_rate ?? '—' }}</td>
+                            <td class="whitespace-nowrap px-2 py-1.5 text-gray-600">{{ $vital->oxygen_delivery ? $vital->oxygenShortLabel() : '—' }}</td>
+                            @php $vitalEwsScore = $vitalEws[$vital->id] ?? null; @endphp
+                            <td class="px-2 py-1.5 font-semibold {{ $vitalEwsScore === null ? 'text-gray-400' : ($vitalEwsScore >= 5 ? 'text-red-700' : ($vitalEwsScore >= 3 ? 'text-amber-700' : 'text-gray-900')) }}">
+                                {{ $vitalEwsScore ?? '—' }}
+                            </td>
                             <td class="px-2 py-1.5 capitalize text-gray-600">{{ $vital->reading_type ?? '—' }}</td>
                             <td class="px-4 py-1.5 text-gray-600">
                                 {{ $vital->operator?->name ?? $vital->recordedBy?->name ?? ($vital->gateway_id ? 'Gateway ' . $vital->gateway_id : '—') }}
@@ -358,32 +373,17 @@
         </div>
     @endif
 </section>
+@endif
 
-{{-- ECG: how many were taken, and when. The traces themselves stay in the ECG
-     store as their own reports - this summary counts them, it does not
-     reproduce them. --}}
-<section data-section="ecg" class="mb-5 {{ $sectionBox }}">
-    <h3 class="{{ $sectionHeading }}">ECG recordings</h3>
-
-    @if ($ecgFiles->isEmpty())
-        <p class="px-4 py-3 text-sm text-gray-500">No ECG was recorded during this admission.</p>
-    @else
-        <div class="flex flex-wrap items-baseline gap-x-8 gap-y-2 px-4 py-3">
-            <p class="text-gray-900">
-                <span class="text-2xl font-bold">{{ $ecgFiles->count() }}</span>
-                {{-- Str::plural would shout "ECGS" back at an all-caps word --}}
-                <span class="ml-1 text-sm font-semibold">ECG{{ $ecgFiles->count() === 1 ? '' : 's' }} taken</span>
-                <span class="text-sm text-gray-500">during this admission</span>
-            </p>
-            <p class="text-sm text-gray-600">
-                <span class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Recorded</span>
-                {{ $ecgFiles->map(fn($ecg) => \Carbon\Carbon::parse($ecg['recorded_at'])->format('d M Y, H:i'))->implode(' · ') }}
-            </p>
-        </div>
-    @endif
-</section>
+@if (isset($sections['fluid']))
+@include('wards.discharge-summary.partials.sections.fluid')
+@endif
+@if (isset($sections['medications']))
+@include('wards.discharge-summary.partials.sections.medications')
+@endif
 
 {{-- Infusions --}}
+@if (isset($sections['infusions']))
 <section data-section="infusions" class="mb-5 rounded-lg border border-gray-300 bg-white">
     <h3 class="{{ $sectionHeading }}">
         <span>Infusions</span>
@@ -471,3 +471,45 @@
         @endif
     @endif
 </section>
+@endif
+
+@if (isset($sections['transfusions']))
+@include('wards.discharge-summary.partials.sections.transfusions')
+@endif
+@if (isset($sections['orders']))
+@include('wards.discharge-summary.partials.sections.orders')
+@endif
+@if (isset($sections['assessments']))
+@include('wards.discharge-summary.partials.sections.assessments')
+@endif
+
+{{-- ECG: how many were taken, and when. The traces themselves stay in the ECG
+     store as their own reports - this summary counts them, it does not
+     reproduce them. --}}
+@if (isset($sections['ecg']))
+<section data-section="ecg" class="mb-5 {{ $sectionBox }}">
+    <h3 class="{{ $sectionHeading }}">ECG recordings</h3>
+
+    @if ($ecgFiles->isEmpty())
+        <p class="px-4 py-3 text-sm text-gray-500">No ECG was recorded during this admission.</p>
+    @else
+        <div class="flex flex-wrap items-baseline gap-x-8 gap-y-2 px-4 py-3">
+            <p class="text-gray-900">
+                <span class="text-2xl font-bold">{{ $ecgFiles->count() }}</span>
+                {{-- Str::plural would shout "ECGS" back at an all-caps word --}}
+                <span class="ml-1 text-sm font-semibold">ECG{{ $ecgFiles->count() === 1 ? '' : 's' }} taken</span>
+                <span class="text-sm text-gray-500">during this admission</span>
+            </p>
+            <p class="text-sm text-gray-600">
+                <span class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Recorded</span>
+                {{ $ecgFiles->map(fn($ecg) => \Carbon\Carbon::parse($ecg['recorded_at'])->format('d M Y, H:i'))->implode(' · ') }}
+            </p>
+        </div>
+    @endif
+</section>
+@endif
+
+@if (isset($sections['movements']))
+@include('wards.discharge-summary.partials.sections.movements')
+@endif
+@include('wards.discharge-summary.partials.sections.signoff')

@@ -5,14 +5,27 @@
      * by partials/section-toggle.
      */
     $tabs = [
-        'overview' => ['label' => 'Overview', 'keys' => ['patient', 'admission', 'discharge'], 'count' => null],
+        'overview' => ['label' => 'Overview', 'keys' => ['patient', 'admission', 'discharge', 'highlights', 'alerts'], 'count' => null],
+        'timeline' => ['label' => 'Timeline', 'keys' => ['timeline'], 'count' => $timeline['total'] ?: null],
         'care-team' => ['label' => 'Doctor & care team', 'keys' => ['care-team'], 'count' => $careTeam['careProviders']->count() ?: null],
         'nursing' => ['label' => 'Nursing team', 'keys' => ['nursing'], 'count' => $nursingRoster['nurses']->count() ?: null],
         'vitals' => ['label' => 'Vital signs', 'keys' => ['vitals'], 'count' => $vitalSigns->count() ?: null],
-        'ecg' => ['label' => 'ECG', 'keys' => ['ecg'], 'count' => $ecgFiles->count() ?: null],
-        'infusions' => ['label' => 'Infusions', 'keys' => ['infusions'], 'count' => $infusions->count() ?: null],
+        'fluid' => ['label' => 'I/O', 'keys' => ['fluid'], 'count' => $fluidBalance['entries']->count() ?: null],
+        'medications' => ['label' => 'Medications', 'keys' => ['medications'], 'count' => $medications->count() ?: null],
+        'infusions' => ['label' => 'Infusions', 'keys' => ['infusions', 'transfusions'], 'count' => ($infusions->count() + $transfusions->count()) ?: null],
+        'orders' => ['label' => 'Orders & notes', 'keys' => ['orders'], 'count' => ($consultantOrders->count() + $consultantNotes->count()) ?: null],
+        'assessments' => ['label' => 'Assessments', 'keys' => ['assessments', 'ecg'], 'count' => ($assessmentScores->count() + $glucoseReadings->count() + $ecgFiles->count()) ?: null],
+        'movements' => ['label' => 'Movements', 'keys' => ['movements'], 'count' => $movements->count() ?: null],
         'all' => ['label' => 'All sections', 'keys' => array_keys($sections), 'count' => null],
     ];
+
+    // $sections only holds what this installation shows (modules switched
+    // off or not installed are left out), so a tab whose sections are all
+    // gone goes too.
+    $tabs = array_filter($tabs, fn($tab) => array_intersect($tab['keys'], array_keys($sections)) !== []);
+    if (isset($tabs['infusions']) && !isset($sections['infusions'])) {
+        $tabs['infusions']['label'] = 'Blood transfusion';
+    }
 @endphp
 
 <x-app-layout>
@@ -42,7 +55,7 @@
                      puts an incomplete record on paper, so the warning comes
                      before the print window opens, not after. --}}
                 <button type="button" onclick="openPrintView({{ $episode->isDischarged() ? 'false' : 'true' }})"
-                    class="inline-flex items-center rounded-lg border border-transparent bg-gradient-to-r from-blue-600 to-cyan-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition-all duration-200 hover:from-blue-700 hover:to-cyan-700 hover:shadow-xl">
+                    class="inline-flex items-center rounded-lg border border-transparent bg-gradient-to-r from-brand-600 to-accent-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition-all duration-200 hover:from-brand-700 hover:to-accent-700 hover:shadow-xl">
                     <svg class="mr-2 h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -57,7 +70,7 @@
         <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
             <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white/90 shadow-lg backdrop-blur-sm">
                 {{-- Section tabs --}}
-                <nav class="flex flex-wrap gap-1 border-b border-blue-100 bg-gradient-to-r from-blue-50 to-cyan-50 px-4 pt-3 sm:px-6"
+                <nav class="flex flex-wrap gap-1 border-b border-blue-100 bg-gradient-to-r from-brand-50 to-accent-50 px-4 pt-3 sm:px-6"
                     aria-label="Summary sections">
                     @foreach ($tabs as $key => $tab)
                         <button type="button" data-summary-tab="{{ $key }}"
