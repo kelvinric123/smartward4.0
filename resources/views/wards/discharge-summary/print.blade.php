@@ -4,7 +4,10 @@
     // Only the hospital's own logo goes on the printed sheet. The app-wide
     // fallback is the white navbar mark, which is invisible on white paper -
     // better to print the hospital name alone than an empty box.
-    $logoUrl = $hospital?->logo_path ? \Illuminate\Support\Facades\Storage::url($hospital->logo_path) : null;
+    // The login page logo sits on white like the paper does, so it is the one
+    // in full colour; the general logo can be a light mark made for the navbar.
+    $logoPath = $hospital?->login_logo_path ?: $hospital?->logo_path;
+    $logoUrl = $logoPath ? \Illuminate\Support\Facades\Storage::url($logoPath) : null;
     $patientName = $patient?->name ?? $admission->patient_name;
 
     // How much each section would add to the printout, so a ward deciding what

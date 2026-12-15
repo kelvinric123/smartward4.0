@@ -68,8 +68,6 @@
         <x-summary-field label="Age at admission" :value="$admission->age ?? $patient?->age" />
         <x-summary-field label="Date of birth" :value="$patient?->date_of_birth?->format('d M Y')" />
         <x-summary-field label="Visit number" :value="$patient?->visit_number" />
-        <x-summary-field label="Race" :value="$patient?->race" />
-        <x-summary-field label="Religion" :value="$patient?->religion" />
         <x-summary-field label="Phone" :value="$patient?->phone" />
         <x-summary-field label="Patient class" :value="$patient?->patient_class" />
         <div class="col-span-2 sm:col-span-4">
