@@ -479,8 +479,8 @@
 @endif
 
 {{-- ECG: how many were taken, and when. The traces themselves stay in the ECG
-     store as their own reports - this summary counts them, it does not
-     reproduce them. --}}
+     store as their own reports; the print page can add them to the printout
+     (partials/ecg-print). --}}
 @if (isset($sections['ecg']))
 <section data-section="ecg" class="mb-5 {{ $sectionBox }}">
     <h3 class="{{ $sectionHeading }}">ECG recordings</h3>

@@ -131,6 +131,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/discharge-summaries', [DischargeSummaryController::class, 'index'])->name('discharge-summaries.index');
     Route::get('/discharge-summaries/{admission}', [DischargeSummaryController::class, 'show'])->name('discharge-summaries.show');
     Route::get('/discharge-summaries/{admission}/print', [DischargeSummaryController::class, 'print'])->name('discharge-summaries.print');
+    Route::get('/discharge-summaries/{admission}/ecg', [DischargeSummaryController::class, 'ecg'])->name('discharge-summaries.ecg');
 
     // Ward Schedule Routes
     Route::get('/ward-schedule', [WardScheduleController::class, 'index'])

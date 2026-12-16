@@ -33,7 +33,17 @@
     // leaves: offered as an extra printout, its readings picked one by one.
     $ewsChart = \App\Support\EwsChart::payload($vitalSigns);
     $ewsPreselected = request()->boolean('ews');
-    $ewsPatientLine = $patientName . ' | MRN: ' . ($patient?->mrn ?? $admission->mrn ?? '-') . ' | ' . $episode->reference();
+    $printPatientLine = $patientName . ' | MRN: ' . ($patient?->mrn ?? $admission->mrn ?? '-') . ' | ' . $episode->reference();
+
+    // The stay's ECGs, likewise an extra printout: each one is a PDF in the
+    // ECG store, drawn into the page when ticked.
+    $ecgPrintable = $ecgFiles->filter(fn($ecg) => !empty($ecg['pdf_file']))->values()->map(fn($ecg) => [
+        'file' => $ecg['pdf_file'],
+        'at' => \Carbon\Carbon::parse($ecg['recorded_at'])->format('d M Y H:i'),
+        'source' => ($ecg['source'] ?? null) === 'manual' ? 'Uploaded PDF' : 'ECG machine',
+        'url' => route('discharge-summaries.ecg', ['admission' => $admission, 'file' => $ecg['pdf_file']]),
+    ])->all();
+    $ecgWithoutPdf = $ecgFiles->count() - count($ecgPrintable);
 @endphp
 
 <!DOCTYPE html>
@@ -166,6 +176,10 @@
             @if ($ewsChart['readings'] !== [])
                 @include('wards.discharge-summary.partials.ews-chart-controls')
             @endif
+
+            @if ($ecgPrintable !== [])
+                @include('wards.discharge-summary.partials.ecg-print-controls')
+            @endif
         </div>
     </div>
 
@@ -197,6 +211,10 @@
 
         @if ($ewsChart['readings'] !== [])
             @include('wards.discharge-summary.partials.ews-chart')
+        @endif
+
+        @if ($ecgPrintable !== [])
+            @include('wards.discharge-summary.partials.ecg-print')
         @endif
 
         {{-- Document footer --}}
@@ -234,9 +252,12 @@
             // A printout missing sections says so, so nobody reads a partial
             // copy as the whole record.
             document.querySelector('[data-partial-note]').hidden = chosen.length === checkboxes.length;
-            document.querySelector('[data-no-sections]').hidden = chosen.length > 0 || ewsReadings() > 0;
+            document.querySelector('[data-no-sections]').hidden = chosen.length > 0 || ewsReadings() > 0 || ecgCount() > 0;
             if (window.ewsChart) {
                 window.ewsChart.setAlone(chosen.length === 0);
+            }
+            if (window.ecgPrint) {
+                window.ecgPrint.setAlone(chosen.length === 0 && ewsReadings() === 0);
             }
 
             try {
@@ -280,13 +301,23 @@
             return window.ewsChart && window.ewsChart.isOn() ? window.ewsChart.count() : 0;
         }
 
-        function printSummary() {
+        /** ECGs ticked for the printout (0 when they are not being printed). */
+        function ecgCount() {
+            return window.ecgPrint && window.ecgPrint.isOn() ? window.ecgPrint.count() : 0;
+        }
+
+        async function printSummary() {
             if (window.ewsChart && window.ewsChart.isOn() && ewsReadings() === 0) {
                 window.alert('Tick at least one reading for the EWS chart, or untick Print EWS chart.');
                 return;
             }
 
-            if (!checkboxes.some(function (box) { return box.checked; }) && ewsReadings() === 0) {
+            if (window.ecgPrint && window.ecgPrint.isOn() && ecgCount() === 0) {
+                window.alert('Tick at least one ECG, or untick Print ECG.');
+                return;
+            }
+
+            if (!checkboxes.some(function (box) { return box.checked; }) && ewsReadings() === 0 && ecgCount() === 0) {
                 window.alert('Choose at least one section to print.');
                 return;
             }
@@ -299,6 +330,11 @@
                 return;
             }
 
+            // ECGs are drawn in the page after it loads: print once they are there.
+            if (window.ecgPrint && window.ecgPrint.isOn()) {
+                await window.ecgPrint.ready();
+            }
+
             window.print();
         }
 
@@ -306,6 +342,7 @@
             box.addEventListener('change', applySectionChoice);
         });
         document.addEventListener('ews-chart:change', applySectionChoice);
+        document.addEventListener('ecg-print:change', applySectionChoice);
 
         restoreSectionChoice();
         applySectionChoice();

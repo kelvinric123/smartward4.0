@@ -158,7 +158,7 @@
 <script>
     (function () {
         const chart = @json($ewsChart);
-        const patientLine = @json($ewsPatientLine);
+        const patientLine = @json($printPatientLine);
         const toggle = document.querySelector('[data-ews-toggle]');
         const output = document.querySelector('[data-ews-output]');
         if (!toggle || !output) {

@@ -8,6 +8,7 @@ use App\Models\Ward;
 use App\Services\DischargeSummaryService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Discharge summaries: the list of admissions, and the printable summary for
@@ -113,6 +114,25 @@ class DischargeSummaryController extends Controller
         $this->assertIsAdmission($admission);
 
         return view('wards.discharge-summary.print', $this->summaries->summary($admission));
+    }
+
+    /**
+     * One of the stay's ECG PDFs, which the print page draws into the
+     * printout when "Print ECG" is ticked.
+     */
+    public function ecg(Request $request, AdmissionLog $admission): BinaryFileResponse
+    {
+        $this->assertAllowed($request->user());
+        $this->assertIsAdmission($admission);
+
+        $path = $this->summaries->ecgPdfPath($admission, (string) $request->query('file', ''));
+        abort_unless($path !== null, 404, 'No such ECG for this admission.');
+
+        return response()->file($path, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . basename($path) . '"',
+            'Cache-Control' => 'private, max-age=300',
+        ]);
     }
 
     private function assertAllowed(?User $user): void

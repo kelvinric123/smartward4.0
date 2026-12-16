@@ -880,6 +880,29 @@ class DischargeSummaryService
     }
 
     /**
+     * The PDF of one of this stay's ECGs, for printing with the summary.
+     * Only a file the summary itself lists can be fetched this way (by its
+     * name in the ECG store), and only while the ECG section is shown.
+     */
+    public function ecgPdfPath(AdmissionLog $admission, string $file): ?string
+    {
+        if ($file === '' || !(new DischargeSummaryModules($admission->ward?->hospital))->shows('ecg')) {
+            return null;
+        }
+
+        $ecg = $this->ecgFiles($this->episodeFor($admission))
+            ->first(fn(array $ecg) => ($ecg['pdf_file'] ?? null) === $file);
+
+        if (!$ecg) {
+            return null;
+        }
+
+        $path = rtrim($this->ecgArchive->storePath(), '/') . '/' . basename($ecg['pdf_file']);
+
+        return is_file($path) ? $path : null;
+    }
+
+    /**
      * ECGs recorded during the stay. The store is matched on MRN / RN, so a
      * patient whose MRN changed mid-stay can only be matched on the current
      * one - the same limitation the ECG viewer has.
